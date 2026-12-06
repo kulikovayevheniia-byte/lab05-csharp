@@ -65,5 +65,86 @@ namespace Attendance
                 if (string.Equals(s.FullName, n, StringComparison.CurrentCultureIgnoreCase)) return s;
             return null;
         }
+
+        private static string Clean(string s) => (s ?? "").Replace(Delimiter, ',');
+
+        /// <summary>Запис журналу у текстовий файл (UTF-8): один запис на рядок.</summary>
+        public static void SaveData(string fileName)
+        {
+            AttendanceJournal j = Journal;
+            using (var sw = new StreamWriter(fileName, false, new UTF8Encoding(false)))
+            {
+                foreach (var r in j.Records)
+                {
+                    sw.WriteLine(string.Join(Delimiter.ToString(),
+                        Clean(j.Course.Code), Clean(j.Course.Title), Clean(r.Student.FullName),
+                        r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        r.LessonNumber, r.HoursMissed, r.ExcusedHours, Clean(r.ExcuseReason)));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Читання журналу з файлу. Поточний журнал замінюється. Некоректні рядки пропускаються
+        /// з повідомленням; інваріанти перевіряються тими самими методами моделі.
+        /// </summary>
+        /// <returns>кількість завантажених записів</returns>
+        public static int ReadData(string fileName)
+        {
+            Course course = null;
+            AttendanceJournal loaded = null;
+            int count = 0;
+            using (var sr = new StreamReader(fileName, Encoding.UTF8))
+            {
+                string line;
+                int n = 0;
+                while ((line = sr.ReadLine()) != null)
+                {
+                    n++;
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    try
+                    {
+                        string[] f = line.Split(Delimiter);
+                        if (f.Length != 8) throw new FormatException($"очікувалось 8 полів, отримано {f.Length}");
+                        if (course == null)
+                        {
+                            course = new Course(f[0], f[1]);
+                            loaded = new AttendanceJournal(course);
+                        }
+                        else if (course.Code != f[0].Trim())
+                        {
+                            throw new FormatException("інша дисципліна: " + f[0]);
+                        }
+                        Student s = FindStudent(course, f[2]);
+                        if (s == null) { s = new Student(f[2]); course.Enroll(s); }
+                        if (!DateOnly.TryParseExact(f[3].Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                                DateTimeStyles.None, out DateOnly date))
+                            throw new FormatException("хибна дата: " + f[3]);
+                        if (!int.TryParse(f[4].Trim(), out int lesson) || !int.TryParse(f[5].Trim(), out int hours)
+                            || !int.TryParse(f[6].Trim(), out int excused))
+                            throw new FormatException("хибне число у рядку");
+                        AttendanceRecord r = loaded.RegisterAbsence(s, date, lesson, hours);
+                        if (excused > 0)
+                        {
+                            try { loaded.ConfirmExcuse(r.Id, f[7], excused); }
+                            catch { loaded.RemoveRecord(r.Id); throw; }
+                        }
+                        count++;
+                    }
+                    catch (Exception e) when (e is FormatException || e is ArgumentException
+                                              || e is InvalidOperationException)
+                    {
+                        Console.WriteLine($"Рядок {n} пропущено: {e.Message}");
+                    }
+                }
+            }
+            if (loaded == null)
+            {
+                Console.WriteLine("Файл не містить коректних записів, журнал не змінено.");
+                return 0;
+            }
+            journal = loaded;
+            return count;
+        }
     }
 }
