@@ -146,5 +146,59 @@ namespace Attendance
             journal = loaded;
             return count;
         }
+
+        private static string Line(params int[] widths)
+        {
+            var sb = new StringBuilder("+");
+            foreach (int w in widths) sb.Append('-', w + 2).Append('+');
+            return sb.ToString();
+        }
+
+        private static string Cut(string s, int n)
+        {
+            if (s == null) return "";
+            return s.Length <= n ? s : s.Substring(0, n - 1) + "…";
+        }
+
+        /// <summary>Виведення відомості таблицею з горизонтальними й вертикальними лініями.</summary>
+        public static void PrintData()
+        {
+            AttendanceJournal j = Journal;
+            Console.WriteLine("Дисципліна: " + j.Course);
+            if (j.Records.Count == 0) { Console.WriteLine("Журнал порожній."); return; }
+            string sep = Line(3, 22, 10, 4, 8, 8, 7, 24);
+            const string row = "| {0,-3} | {1,-22} | {2,-10} | {3,-4} | {4,8} | {5,8} | {6,7} | {7,-24} |";
+            Console.WriteLine(sep);
+            Console.WriteLine(row, "№", "Студент", "Дата", "Пара", "Пропущ.", "Виправд.", "Невипр.", "Причина");
+            Console.WriteLine(sep);
+            int i = 1;
+            foreach (var r in j.Records)
+                Console.WriteLine(row, i++, Cut(r.Student.FullName, 22), r.Date.ToString("yyyy-MM-dd"),
+                    r.LessonNumber, r.HoursMissed, r.ExcusedHours, r.UnexcusedHours, Cut(r.ExcuseReason, 24));
+            Console.WriteLine(sep);
+        }
+
+        /// <summary>Підсумок по студентах: пропущені, виправдані, без поважної причини.</summary>
+        public static void PrintSummary()
+        {
+            AttendanceJournal j = Journal;
+            if (j.Course.Students.Count == 0) { Console.WriteLine("Немає студентів."); return; }
+            string sep = Line(22, 8, 8, 7);
+            const string row = "| {0,-22} | {1,8} | {2,8} | {3,7} |";
+            Console.WriteLine("Дисципліна: " + j.Course);
+            Console.WriteLine(sep);
+            Console.WriteLine(row, "Студент", "Пропущ.", "Виправд.", "Невипр.");
+            Console.WriteLine(sep);
+            int all = 0, exc = 0;
+            foreach (var s in j.Course.Students)
+            {
+                int t = j.TotalMissedHours(s), x = j.TotalExcusedHours(s);
+                all += t; exc += x;
+                Console.WriteLine(row, Cut(s.FullName, 22), t, x, j.UnexcusedHours(s));
+            }
+            Console.WriteLine(sep);
+            Console.WriteLine(row, "РАЗОМ", all, exc, all - exc);
+            Console.WriteLine(sep);
+        }
     }
 }
