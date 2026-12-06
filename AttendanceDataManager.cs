@@ -102,6 +102,7 @@ namespace Attendance
                 {
                     n++;
                     if (string.IsNullOrWhiteSpace(line)) continue;
+                    Student created = null;   // студент, доданий цим рядком
                     try
                     {
                         string[] f = line.Split(Delimiter);
@@ -116,7 +117,7 @@ namespace Attendance
                             throw new FormatException("інша дисципліна: " + f[0]);
                         }
                         Student s = FindStudent(course, f[2]);
-                        if (s == null) { s = new Student(f[2]); course.Enroll(s); }
+                        if (s == null) { s = new Student(f[2]); course.Enroll(s); created = s; }
                         if (!DateOnly.TryParseExact(f[3].Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture,
                                 DateTimeStyles.None, out DateOnly date))
                             throw new FormatException("хибна дата: " + f[3]);
@@ -134,6 +135,7 @@ namespace Attendance
                     catch (Exception e) when (e is FormatException || e is ArgumentException
                                               || e is InvalidOperationException)
                     {
+                        if (created != null && course.IsEnrolled(created)) course.Unenroll(created);
                         Console.WriteLine($"Рядок {n} пропущено: {e.Message}");
                     }
                 }
